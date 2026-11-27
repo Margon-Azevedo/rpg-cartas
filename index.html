@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Gerenciador de baralho para a mecânica de cartas do RPG. Suporta de 1 a 4 jogadores com estado salvo no navegador.">
+  <meta name="theme-color" content="#0b0c10">
+  <title>Baralho RPG — RPG Cartas v2</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <link rel="stylesheet" href="./assets/css/styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <div class="brand">
+        <h1>Baralho RPG</h1>
+        <p>Gerenciador de cartas para a mesa</p>
+      </div>
+
+      <div class="header-actions">
+        <div class="stats" aria-label="Resumo da partida">
+          <span class="badge">Monte: <b id="deck-count">30</b>/<span id="deck-total">30</span></span>
+          <span class="badge">Mãos: <b id="hand-count">0</b></span>
+          <span class="badge" id="copy-badge" hidden>Cópias: <b id="copy-count">0</b></span>
+        </div>
+        <button class="btn btn-danger-ghost" id="reset-btn" type="button">Reiniciar</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="setup-panel" aria-labelledby="setup-title">
+        <div class="section-head">
+          <div>
+            <h2 id="setup-title">Jogadores</h2>
+            <p class="section-subtitle">Escolha quantos jogadores estão na mesa e ajuste nome e classe.</p>
+          </div>
+          <label class="field-inline">
+            <span>Quantidade</span>
+            <select id="player-count" class="field-input">
+              <option value="1">1 jogador</option>
+              <option value="2">2 jogadores</option>
+              <option value="3">3 jogadores</option>
+              <option value="4">4 jogadores</option>
+            </select>
+          </label>
+        </div>
+        <div id="setup-list" class="setup-list"></div>
+      </section>
+
+      <section class="players-section" aria-labelledby="players-title">
+        <div class="section-head">
+          <div>
+            <h2 id="players-title">Mesas</h2>
+            <p class="section-subtitle">Cada jogador tem sua própria mão; o monte é compartilhado. Cópias temporárias somem no fim da rodada.</p>
+          </div>
+        </div>
+        <div id="players" class="players-grid"></div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      Feito para a mesa de RPG • Estado salvo automaticamente neste navegador
+    </footer>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

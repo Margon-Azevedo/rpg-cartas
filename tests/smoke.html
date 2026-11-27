@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smoke test — RPG Cartas v2</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0c10;
+      --surface: #161821;
+      --border: #2a2e3d;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #34d399;
+      --red: #f87171;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    main {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 1.4rem;
+    }
+
+    p {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    pre {
+      margin: 0;
+      padding: 16px;
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text);
+      font-size: 0.86rem;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Smoke test — interface</h1>
+    <p>Carrega o app real em um iframe e simula as ações principais.</p>
+    <pre id="output">Rodando...</pre>
+  </main>
+
+  <script type="module">
+    import { createInitialState, drawCards } from "../src/core/deck.js";
+    import { saveState } from "../src/core/storage.js";
+
+    const lines = [];
+    let failed = 0;
+    const output = document.getElementById("output");
+
+    function check(name, condition) {
+      if (condition) {
+        lines.push(`✔ ${name}`);
+      } else {
+        failed += 1;
+        lines.push(`✘ ${name}`);
+      }
+    }
+
+    function assertEqual(name, actual, expected) {
+      check(`${name}: ${actual}`, actual === expected);
+    }
+
+    function tick(ms = 30) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    async function reloadIframe(iframe, url) {
+      const loaded = new Promise((resolve, reject) => {
+        iframe.addEventListener("load", resolve, { once: true });
+        setTimeout(
+          () => reject(new Error("timeout recarregando index.html")),
+          5000,
+        );
+      });
+      iframe.src = url;
+      await loaded;
+      await tick(120);
+      return iframe.contentDocument;
+    }
+
+    function finish() {
+      try {
+        localStorage.removeItem("rpg-cartas:v2");
+      } catch {
+        // Ignora ambientes sem localStorage.
+      }
+      output.textContent = `${lines.join("\n")}\n\nResultado: ${
+        failed === 0 ? "PASS" : "FAIL"
+      }`;
+      document.body.dataset.result = failed === 0 ? "pass" : "fail";
+      document.title = failed === 0 ? "SMOKE PASS" : "SMOKE FAIL";
+    }
+
+    async function run() {
+      try {
+        localStorage.removeItem("rpg-cartas:v2");
+      } catch {
+        // Ignora ambientes sem localStorage.
+      }
+
+      const iframe = document.createElement("iframe");
+      iframe.style.width = "1200px";
+      iframe.style.height = "900px";
+      iframe.style.border = "0";
+      iframe.style.position = "absolute";
+      iframe.style.left = "-9999px";
+      document.body.appendChild(iframe);
+
+      const loaded = new Promise((resolve, reject) => {
+        iframe.addEventListener("load", resolve, { once: true });
+        setTimeout(
+          () => reject(new Error("timeout carregando index.html")),
+          5000,
+        );
+      });
+
+      iframe.src = "../index.html";
+      await loaded;
+      await tick(120);
+
+      const doc = iframe.contentDocument;
+      const win = iframe.contentWindow;
+      const q = (selector) => doc.querySelector(selector);
+      const qa = (selector) => [...doc.querySelectorAll(selector)];
+
+      check("cabeçalho renderizado", !!q(".app-header"));
+      assertEqual("monte inicial", q("#deck-count").textContent.trim(), "30");
+      assertEqual(
+        "um jogador configurado",
+        qa("#setup-list .player-config").length,
+        1,
+      );
+      assertEqual(
+        "um painel de jogador",
+        qa("#players .player-panel").length,
+        1,
+      );
+      assertEqual("mão vazia", qa("#players .card").length, 0);
+
+      qa("#players .draw-bar .btn")[0].click();
+      await tick();
+      assertEqual("puxar 1 compra 1", qa("#players .card").length, 1);
+      assertEqual("monte após compra", q("#deck-count").textContent.trim(), "29");
+
+      const keptCardName = q("#players .card .card-name").textContent.trim();
+      q("#players .card .btn-keep").click();
+      await tick();
+      check("carta marcada como mantida", !!q("#players .card.kept"));
+
+      qa("#players .draw-bar .btn")[0].click();
+      await tick();
+      assertEqual(
+        "rodada mantém carta e compra 1",
+        qa("#players .card").length,
+        2,
+      );
+      assertEqual(
+        "monte após segunda compra",
+        q("#deck-count").textContent.trim(),
+        "28",
+      );
+
+      qa("#players .draw-bar .btn")[0].click();
+      await tick();
+      assertEqual(
+        "rodada seguinte mantém a carta e compra 1",
+        qa("#players .card").length,
+        2,
+      );
+      assertEqual(
+        "monte após terceira compra",
+        q("#deck-count").textContent.trim(),
+        "28",
+      );
+      check(
+        "carta mantida sobrevive a mais uma rodada",
+        !!q("#players .card.kept") &&
+          q("#players .card.kept .card-name").textContent.trim() ===
+            keptCardName,
+      );
+
+      q("#players .card:not(.kept) .btn-discard").click();
+      await tick();
+      assertEqual("descartar remove 1", qa("#players .card").length, 1);
+      assertEqual(
+        "monte após descarte",
+        q("#deck-count").textContent.trim(),
+        "29",
+      );
+
+      const countSelect = q("#player-count");
+      countSelect.value = "2";
+      countSelect.dispatchEvent(new win.Event("change", { bubbles: true }));
+      await tick();
+      assertEqual(
+        "dois painéis após mudar quantidade",
+        qa("#players .player-panel").length,
+        2,
+      );
+      assertEqual(
+        "duas configurações de jogador",
+        qa("#setup-list .player-config").length,
+        2,
+      );
+
+      const nameInput = q("#setup-list .player-config input");
+      nameInput.value = "Ana";
+      nameInput.dispatchEvent(new win.Event("change", { bubbles: true }));
+      await tick();
+      assertEqual(
+        "nome atualizado no painel",
+        q("#players .player-name").textContent.trim(),
+        "Ana",
+      );
+
+      q("#reset-btn").click();
+      await tick(80);
+      const confirmButton = q("#modal-root .modal-actions .btn-danger");
+      check("modal de reinício abriu", !!confirmButton);
+
+      if (confirmButton) {
+        confirmButton.click();
+        await tick(80);
+        assertEqual(
+          "mãos vazias após reiniciar",
+          qa("#players .card").length,
+          0,
+        );
+        assertEqual(
+          "monte reiniciado",
+          q("#deck-count").textContent.trim(),
+          "30",
+        );
+        assertEqual(
+          "nome preservado após reiniciar",
+          q("#players .player-name").textContent.trim(),
+          "Ana",
+        );
+      }
+
+      let saved = null;
+      try {
+        saved = JSON.parse(localStorage.getItem("rpg-cartas:v2"));
+      } catch {
+        saved = null;
+      }
+      check(
+        "estado salvo automaticamente",
+        !!saved &&
+          saved.players.length === 2 &&
+          saved.players[0].name === "Ana" &&
+          saved.deck.length === 30,
+      );
+
+      const seedState = createInitialState({ playerCount: 2 });
+      seedState.deck = seedState.deck.filter((cardId) => cardId !== 12);
+      seedState.deck.push(12);
+      drawCards(seedState, "p1", 1);
+      drawCards(seedState, "p2", 1);
+      saveState(seedState);
+
+      const doc2 = await reloadIframe(iframe, "../index.html?sincronia=1");
+      const q2 = (selector) => doc2.querySelector(selector);
+      const qa2 = (selector) => [...doc2.querySelectorAll(selector)];
+
+      const p1Panel = qa2("#players .player-panel")[0];
+      const p2Panel = qa2("#players .player-panel")[1];
+      const sincroniaCard = [...p1Panel.querySelectorAll(".card")].find(
+        (card) =>
+          card.querySelector(".card-name").textContent.trim() === "Sincronia",
+      );
+
+      check("Sincronia está na mão do jogador 1", !!sincroniaCard);
+
+      const p2CardName = p2Panel.querySelector(".card-name").textContent.trim();
+
+      if (sincroniaCard) {
+        sincroniaCard.querySelector(".btn-use").click();
+        await tick(100);
+
+        const pickerItems = qa2("#modal-root .picker-item");
+        check("modal de Sincronia abriu com opções", pickerItems.length > 0);
+
+        if (pickerItems.length > 0) {
+          pickerItems[0].click();
+          await tick(100);
+
+          const copiedCard = q2("#players .player-panel .card.copied");
+          check("cópia temporária criada na interface", !!copiedCard);
+
+          if (copiedCard) {
+            assertEqual(
+              "cópia corresponde à carta escolhida",
+              copiedCard.querySelector(".card-name").textContent.trim(),
+              p2CardName,
+            );
+
+            const copyKeep = copiedCard.querySelector(".btn-keep");
+            check(
+              "cópia não pode ser mantida",
+              copyKeep.disabled &&
+                copyKeep.textContent.trim() === "Temporária",
+            );
+          }
+
+          assertEqual(
+            "contador de cópias",
+            q2("#copy-count").textContent.trim(),
+            "1",
+          );
+          assertEqual(
+            "monte após Sincronia",
+            q2("#deck-count").textContent.trim(),
+            "29",
+          );
+
+          qa2("#players .player-panel")[0]
+            .querySelector(".draw-bar .btn")
+            .click();
+          await tick(100);
+
+          assertEqual(
+            "cópia removida ao iniciar nova rodada",
+            qa2("#players .player-panel")[0].querySelectorAll(".card.copied")
+              .length,
+            0,
+          );
+        }
+      }
+
+      const ruthState = createInitialState({ playerCount: 1 });
+      ruthState.deck = ruthState.deck.filter(
+        (cardId) => cardId !== 26 && cardId !== 1,
+      );
+      ruthState.deck.push(26, 1);
+      drawCards(ruthState, "p1", 1);
+      drawCards(ruthState, "p1", 1);
+      saveState(ruthState);
+
+      const doc3 = await reloadIframe(iframe, "../index.html?ruth=1");
+      const q3 = (selector) => doc3.querySelector(selector);
+      const qa3 = (selector) => [...doc3.querySelectorAll(selector)];
+
+      const findRuth = () =>
+        qa3("#players .card").find(
+          (card) =>
+            card.querySelector(".card-name").textContent.trim() === "Ruth",
+        );
+
+      const ruthCard = findRuth();
+      const otherCard = qa3("#players .card").find((card) => card !== ruthCard);
+
+      check("Ruth está na mão", !!ruthCard);
+      check(
+        "Ruth habilitada antes de usar outra carta",
+        !!ruthCard && !ruthCard.querySelector(".btn-use").disabled,
+      );
+
+      if (ruthCard && otherCard) {
+        otherCard.querySelector(".btn-use").click();
+        await tick(100);
+
+        const blockedRuth = findRuth();
+        check("Ruth continua na mão após usar outra carta", !!blockedRuth);
+        check(
+          "Ruth bloqueada após usar outra carta",
+          !!blockedRuth && blockedRuth.querySelector(".btn-use").disabled,
+        );
+        check(
+          "aviso visível da Ruth bloqueada",
+          !!blockedRuth && !!blockedRuth.querySelector(".card-hint"),
+        );
+
+        if (blockedRuth) {
+          blockedRuth.querySelector(".btn-keep").click();
+          await tick();
+          q3("#players .draw-bar .btn").click();
+          await tick(100);
+
+          const freedRuth = findRuth();
+          check("Ruth permanece na mão na nova rodada", !!freedRuth);
+          check(
+            "Ruth liberada na nova rodada",
+            !!freedRuth && !freedRuth.querySelector(".btn-use").disabled,
+          );
+          check(
+            "aviso da Ruth removido na nova rodada",
+            !!freedRuth && !freedRuth.querySelector(".card-hint"),
+          );
+        }
+      }
+
+      finish();
+    }
+
+    run().catch((error) => {
+      check(`erro inesperado: ${error.message}`, false);
+      finish();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Testes — RPG Cartas v2</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0c10;
+      --surface: #161821;
+      --border: #2a2e3d;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #34d399;
+      --red: #f87171;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    main {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 1.4rem;
+    }
+
+    p {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    pre {
+      margin: 0;
+      padding: 16px;
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text);
+      font-size: 0.86rem;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+
+    .pass {
+      color: var(--green);
+    }
+
+    .fail {
+      color: var(--red);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Testes — RPG Cartas v2</h1>
+    <p>Executando testes da lógica pura do baralho.</p>
+    <pre id="output">Rodando...</pre>
+  </main>
+
+  <script>
+    window.addEventListener("error", (event) => {
+      document.body.dataset.result = "fail";
+      const output = document.getElementById("output");
+      if (output) output.textContent += `\nERRO: ${event.message}`;
+    });
+
+    window.addEventListener("unhandledrejection", (event) => {
+      document.body.dataset.result = "fail";
+      const output = document.getElementById("output");
+      if (output) output.textContent += `\nPROMESSA REJEITADA: ${event.reason}`;
+    });
+  </script>
+
+  <script type="module">
+    import { runTests } from "./tests.js";
+
+    const output = document.getElementById("output");
+    const result = runTests();
+
+    output.textContent = result.lines.join("\n");
+    document.body.dataset.result = result.failed === 0 ? "pass" : "fail";
+    document.title =
+      result.failed === 0
+        ? `PASS ${result.passed}`
+        : `FAIL ${result.failed}`;
+  </script>
+</body>
+</html>
